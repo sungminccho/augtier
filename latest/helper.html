@@ -449,7 +449,7 @@ Promise.resolve(window.__DATA__).then(d=>{D=d;$('patch').textContent=d.patch+' (
 /* 오버레이(AugTier.exe)와 연동: exe가 띄운 주소(127.0.0.1)에서 열렸을 때만 동작 */
 (function(){
   if(!/^(127\.0\.0\.1|localhost)$/.test(location.hostname))return;
-  let seq=-1,game=null,lastSync='';
+  let seq=-1,game=null,lastSync='',exeChamp=null; // exeChamp: exe가 마지막으로 알려 준 챔피언
   const idOf=n=>{if(!D||n==null)return null;for(const k in D.meta)if(D.meta[k][0]===n)return +k;return null};
   const nameOf=id=>D&&D.meta[id]?D.meta[id][0]:null;
   const bar=document.createElement('div');bar.style.cssText='position:fixed;right:10px;bottom:10px;z-index:99;background:#1b5e20;color:#fff;padding:6px 10px;border-radius:8px;font-size:13px';
@@ -464,8 +464,9 @@ Promise.resolve(window.__DATA__).then(d=>{D=d;$('patch').textContent=d.patch+' (
     fetch('/advice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({seq:s.seq,cards})}).catch(()=>{})}
   function apply(s){
     if(!D)return;
-    if(s.champ&&(s.game!==game||s.champ!==st.champ)){game=s.game;st.picked=[];st.burned=[];st.cards=[{},{},{}];setChamp(s.champ)}
-    game=s.game;
+    // 챔피언은 exe가 '새로' 알아냈을 때만 바꿈 (v0.26). 픽창에서 직접 검색한 챔피언을 지난 판 챔피언으로 되돌리던 문제
+    const newGame=s.game!==game;game=s.game;if(newGame)exeChamp=null;
+    if(s.champ&&s.champ!==exeChamp){exeChamp=s.champ;if(newGame||s.champ!==st.champ){st.picked=[];st.burned=[];st.cards=[{},{},{}];setChamp(s.champ)}}
     if(!C)return;
     st.picked=s.picked.map(idOf).filter(x=>x!=null&&C.info[x]);
     st.burned=s.burned.map(idOf).filter(x=>x!=null);
