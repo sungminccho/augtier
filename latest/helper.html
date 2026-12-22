@@ -465,8 +465,8 @@ Promise.resolve(window.__DATA__).then(d=>{D=d;$('patch').textContent=d.patch+' (
 /* 오버레이(AugTier.exe)와 연동: exe가 띄운 주소(127.0.0.1)에서 열렸을 때만 동작 */
 (function(){
   if(!/^(127\.0\.0\.1|localhost)$/.test(location.hostname))return;
-  let seq=-1,game=null,lastSync='',exeChamp=null;
-  window.__aug={isLast:()=>isLast(st.picked),st:()=>st}; // 연동 검사용(127.0.0.1에서만) // exeChamp: exe가 마지막으로 알려 준 챔피언
+  let seq=-1,game=null,lastSync='',exeChamp=null,lastExe=null;
+  window.__aug={isLast:()=>isLast(st.picked),st:()=>st,idOf:n=>idOf(n),setCards:cs=>{st.cards=cs;save()}}; // 연동 검사용(127.0.0.1에서만) // exeChamp: exe가 마지막으로 알려 준 챔피언
   const idOf=n=>{if(!D||n==null)return null;for(const k in D.meta)if(D.meta[k][0]===n)return +k;return null};
   const nameOf=id=>D&&D.meta[id]?D.meta[id][0]:null;
   const bar=document.createElement('div');bar.style.cssText='position:fixed;right:10px;bottom:10px;z-index:99;background:#1b5e20;color:#fff;padding:6px 10px;border-radius:8px;font-size:13px';
@@ -486,11 +486,22 @@ Promise.resolve(window.__DATA__).then(d=>{D=d;$('patch').textContent=d.patch+' (
     if(s.champ&&s.champ!==exeChamp){exeChamp=s.champ;if(newGame||s.champ!==st.champ){st.picked=[];st.burned=[];st.cards=[{},{},{}];setChamp(s.champ)}}
     if(newGame)st.extra=s.extra||0;else if((s.extra||0)>(st.extra||0))st.extra=s.extra; // 특별맵(추가 증강)
     if(!C)return;
+    const prev=newGame?null:lastExe;lastExe=s;
+    const pagePrev=st.cards,hasManual=pagePrev.some(c=>c.id!=null||c.rer);
+    const exeHad=!!(prev&&prev.cards&&prev.cards.length),picksSame=!!prev&&prev.picked.length===s.picked.length;
     st.picked=s.picked.map(idOf).filter(x=>x!=null&&C.info[x]);
     st.burned=s.burned.map(idOf).filter(x=>x!=null);
     if(s.rar)st.rar=s.rar;
-    st.cards=(s.cards.length===3||s.cards.length===4)?s.cards.map(c=>{const id=idOf(c.name);return id!=null&&C.info[id]?{id,rer:!!c.rer}:{rer:!!c.rer}}):[{},{},{}];
+    const inferred=[];
+    if(s.cards.length===3||s.cards.length===4){
+      const ec=s.cards.map(c=>{const id=idOf(c.name);return id!=null&&C.info[id]?{id,rer:!!c.rer}:{rer:!!c.rer}});
+      // v0.36: 오버레이가 못 읽는 동안 도우미에 직접 입력하고 게임에서 리롤한 뒤 오버레이가 처음 읽은 경우 → 이미 쓴 리롤을 되살림
+      if(!exeHad&&picksSame&&hasManual&&pagePrev.length===ec.length)ec.forEach((c,i)=>{const pc=pagePrev[i];if(c.id==null||c.rer)return;
+        if(pc.rer||(pc.id!=null&&pc.id!==c.id)){c.rer=true;inferred.push(s.cards[i].name);if(pc.id!=null&&pc.id!==c.id&&!st.burned.includes(pc.id))st.burned.push(pc.id)}});
+      st.cards=ec;
+    }else if(!(hasManual&&picksSame&&!exeHad))st.cards=[{},{},{}]; // 오버레이가 아직 못 읽은 화면이면 직접 입력한 카드는 그대로
     st.lastRer=null;save();lastSync=JSON.stringify([st.picked,st.burned]);
+    if(inferred.length)fetch('/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({picked:st.picked.map(nameOf),burned:st.burned.map(nameOf),rer:inferred})}).catch(()=>{});
     advise(s); // 추천(가벼운 계산)을 먼저 보내고
     if(document.hidden)dirty=true;else renderAll(); // 무거운 화면 계산은 페이지를 볼 때만 (게임 중엔 생략)
   }
@@ -501,7 +512,7 @@ Promise.resolve(window.__DATA__).then(d=>{D=d;$('patch').textContent=d.patch+' (
     while(!D)await wait(200);
     for(;;){
       try{ctl=new AbortController();const r=await fetch('/wait?seq='+seq+'&t='+Date.now(),{cache:'no-store',signal:ctl.signal});const s=await r.json();fails=0;
-        bar.textContent='오버레이 연결됨'+(s.champ?' · '+(D&&D.champs.find(c=>c.s===s.champ)||{ko:s.champ}).ko:'');bar.style.background='#1b5e20';
+        bar.textContent='오버레이 연결됨'+(s.champ?' · '+(D&&D.champs.find(c=>c.s===s.champ)||{ko:s.champ}).ko:'')+(s.pickUnknown?' · 고른 카드를 못 알아봤어요. 먹은 증강을 직접 눌러 주세요':'');bar.style.background=s.pickUnknown?'#e65100':'#1b5e20';
         if(s.seq!==seq){seq=s.seq;apply(s)}}
       catch(e){if(e&&e.name==='AbortError'){seq=-1;continue} // 다시 볼 때 새로 받기
         fails++;if(fails>2){bar.textContent='오버레이 연결 끊김 (exe 실행 중인지 확인)';bar.style.background='#b71c1c'}
