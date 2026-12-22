@@ -148,7 +148,7 @@ table td,table th{border-bottom-color:var(--line)}
   <div class="cards" id="cards"></div>
   <div id="verdict"></div>
   <div style="margin-top:14px">
-    <div class="mute">이번 판에 먹은 증강</div>
+    <div class="mute">이번 판에 먹은 증강 <label style="margin-left:10px;cursor:pointer" title="특별맵이면 증강을 하나 더 받아요. 오버레이가 고르자마자 바로 또 뜬 화면을 보면 알아서 켜요"><input type="checkbox" id="extraMap"> 특별맵 (증강 1개 더)</label></div>
     <div class="picked" id="picked"></div>
     <div id="pickedTips"></div>
     <div class="mute" id="burnedInfo" style="margin-top:6px"></div>
@@ -222,7 +222,8 @@ function buildChamp(slug){
   return {c,pool,info,keys,combos,pairs}
 }
 // 마지막(4번째) 선택: 이후에 콤보를 이어 갈 수 없으니 핵심(콤보 시작) 보너스는 뺌. 이미 가진 증강과의 콤보·시너지 점수는 그대로 (2026-12-22)
-const isLast=picked=>!!picked&&picked.length>=3;
+// 마지막 증강: 보통 4개째. 특별맵이면 더 받음(st.extra: 오버레이가 알려 주거나 직접 체크)
+const isLast=picked=>!!picked&&picked.length>=3+(st.extra||0);
 function val(id,picked){const a=C.info[id];if(!a)return 0;let v=a.base+(a.key&&!isLast(picked)?cfg.keyB*(a.keyW||0.8)/0.8:0)+(a.ddr?cfg.ddrB:0);
   if(a.trap)v-=cfg.trapP;
   if(a.pairOf&&!(picked||[]).some(x=>a.pairOf.includes(x)))v-=cfg.pairP;
@@ -329,7 +330,7 @@ function renderCards(){
     if(full&&c0.id!=null&&x.id!==c0.id&&!c0.rer){if(!st.burned.includes(c0.id))st.burned.push(c0.id);st.lastRer={i,old:c0.id};st.cards[i]={id:x.id,rer:true}}else{st.cards[i].id=x.id}
     save();renderCards();autoVerdict();const nx=$('ci'+(i+1));if(nx&&st.cards[i+1].id==null)nx.focus()}));
 }
-function renderPicked(){$('picked').innerHTML=st.picked.length?st.picked.map(id=>{const a=C&&C.info[id];return `<span class="rar-${a?a.r:'s'}">${esc(a?a.name:id)}</span>`}).join(''):'<span class="mute">아직 없음</span>';$('pickedTips').innerHTML=C?champTipHTML()+st.picked.map(id=>tipHTML(id,'post')).join(''):'';
+function renderPicked(){$('extraMap').checked=(st.extra||0)>0;$('picked').innerHTML=st.picked.length?st.picked.map(id=>{const a=C&&C.info[id];return `<span class="rar-${a?a.r:'s'}">${esc(a?a.name:id)}</span>`}).join(''):'<span class="mute">아직 없음</span>';$('pickedTips').innerHTML=C?champTipHTML()+st.picked.map(id=>tipHTML(id,'post')).join(''):'';
   $('burnedInfo').textContent=st.burned.length?`이번 판에 이미 본 증강 ${st.burned.length}개는 다시 안 나오는 것으로 계산합니다.`:''}
 function autoVerdict(){const ready=st.cards.filter(c=>c.id!=null).length;if(!C||ready<1){$('verdict').innerHTML='<p class="mute" style="margin-top:14px">게임 중 증강 화면이 뜨면 등급을 고르고(키보드 1·2·3), 카드 이름이나 초성을 입력한 뒤 Enter. 3장을 다 넣으면 먹을지 리롤할지 바로 계산해요. 리롤을 돌렸다면 그 카드의 리롤함을 누르고 새 카드를 넣으세요. 한 번 본 증강은 이번 판에서 다시 안 나오는 것으로 계산합니다.</p>';return}
   const ids=st.cards.map(c=>c.id);
@@ -441,6 +442,7 @@ function renderSettings(){const f=[['wT','OP.GG 티어 가중치',0.05],['wP','O
   $('cfgReset').addEventListener('click',()=>{cfg=Object.assign({},DEF);store.set('cfg8',cfg);renderSettings();if(C){C=buildChamp(st.champ);renderAll()}})}
 
 /* ---------- 이벤트 ---------- */
+$('extraMap').addEventListener('change',e=>{st.extra=e.target.checked?1:0;save();if(C)renderAll()});
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.m){st.mode=b.dataset.m;save();renderMode();autoVerdict()}
   else if(b.dataset.r){st.rar=b.dataset.r;st.cards=[{},{},{}];save();renderRar();renderCards();autoVerdict();$('ci0').focus()}
@@ -450,7 +452,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   else if(b.dataset.star){const id=+b.dataset.star;const k=keysOf(st.champ);k.has(id)?k.delete(id):k.add(id);userKeys[st.champ]=[...k];store.set('keys',userKeys);C=buildChamp(st.champ);renderAll()}
   else if(b.dataset.it){infoTab=b.dataset.it;store.set('itab',infoTab);[...$('itab').children].forEach(x=>x.setAttribute('aria-pressed',x===b));document.querySelectorAll('[data-ip]').forEach(d=>d.hidden=d.dataset.ip!==infoTab)}
   else if(b.dataset.ct){[...$('ctab').children].forEach(x=>x.setAttribute('aria-pressed',x===b));document.querySelectorAll('[data-cp]').forEach(d=>d.hidden=d.dataset.cp!==b.dataset.ct)}
-  else if(b.id==='newGame'){st={champ:st.champ,mode:st.mode,rar:'g',cards:[{},{},{}],picked:[],burned:[]};save();renderAll();$('champ').focus();$('champ').select()}
+  else if(b.id==='newGame'){st={champ:st.champ,mode:st.mode,rar:'g',cards:[{},{},{}],picked:[],burned:[],extra:0};save();renderAll();$('champ').focus();$('champ').select()}
 });
 document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;const m={'1':'s','2':'g','3':'p'}[e.key];if(m){document.querySelector(`[data-r="${m}"]`).click()}});
 
@@ -463,7 +465,8 @@ Promise.resolve(window.__DATA__).then(d=>{D=d;$('patch').textContent=d.patch+' (
 /* 오버레이(AugTier.exe)와 연동: exe가 띄운 주소(127.0.0.1)에서 열렸을 때만 동작 */
 (function(){
   if(!/^(127\.0\.0\.1|localhost)$/.test(location.hostname))return;
-  let seq=-1,game=null,lastSync='',exeChamp=null; // exeChamp: exe가 마지막으로 알려 준 챔피언
+  let seq=-1,game=null,lastSync='',exeChamp=null;
+  window.__aug={isLast:()=>isLast(st.picked),st:()=>st}; // 연동 검사용(127.0.0.1에서만) // exeChamp: exe가 마지막으로 알려 준 챔피언
   const idOf=n=>{if(!D||n==null)return null;for(const k in D.meta)if(D.meta[k][0]===n)return +k;return null};
   const nameOf=id=>D&&D.meta[id]?D.meta[id][0]:null;
   const bar=document.createElement('div');bar.style.cssText='position:fixed;right:10px;bottom:10px;z-index:99;background:#1b5e20;color:#fff;padding:6px 10px;border-radius:8px;font-size:13px';
@@ -481,6 +484,7 @@ Promise.resolve(window.__DATA__).then(d=>{D=d;$('patch').textContent=d.patch+' (
     // 챔피언은 exe가 '새로' 알아냈을 때만 바꿈 (v0.26). 픽창에서 직접 검색한 챔피언을 지난 판 챔피언으로 되돌리던 문제
     const newGame=s.game!==game;game=s.game;if(newGame)exeChamp=null;
     if(s.champ&&s.champ!==exeChamp){exeChamp=s.champ;if(newGame||s.champ!==st.champ){st.picked=[];st.burned=[];st.cards=[{},{},{}];setChamp(s.champ)}}
+    if(newGame)st.extra=s.extra||0;else if((s.extra||0)>(st.extra||0))st.extra=s.extra; // 특별맵(추가 증강)
     if(!C)return;
     st.picked=s.picked.map(idOf).filter(x=>x!=null&&C.info[x]);
     st.burned=s.burned.map(idOf).filter(x=>x!=null);
