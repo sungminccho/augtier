@@ -533,6 +533,9 @@ Promise.resolve(window.__DATA__).then(d=>{D=d;$('patch').textContent=d.patch+' (
     const inferred=[];
     if(s.cards.length===3||s.cards.length===4){
       const ec=s.cards.map(c=>{const id=idOf(c.name);return id!=null&&C.info[id]?{id,rer:!!c.rer}:{rer:!!c.rer}});
+      // v0.42: 오버레이가 '못 읽음'으로 둔 칸(리롤로 바뀐 걸 알지만 이름을 못 읽음) → 직접 넣은 카드가 있으면 유지, 옛 카드는 다시 안 씀
+      ec.forEach((c,i)=>{if(s.cards[i].name!=='(못 읽음)')return;const pc=pagePrev[i],old=prev&&prev.cards&&prev.cards[i]?idOf(prev.cards[i].name):null;
+        if(pc&&pc.id!=null&&pc.id!==old&&!st.burned.includes(pc.id))c.id=pc.id;c.rer=true});
       // v0.36: 오버레이가 못 읽는 동안 도우미에 직접 입력하고 게임에서 리롤한 뒤 오버레이가 처음 읽은 경우 → 이미 쓴 리롤을 되살림
       if(!exeHad&&picksSame&&hasManual&&pagePrev.length===ec.length)ec.forEach((c,i)=>{const pc=pagePrev[i];if(c.id==null||c.rer)return;
         if(pc.rer||(pc.id!=null&&pc.id!==c.id)){c.rer=true;inferred.push(s.cards[i].name);if(pc.id!=null&&pc.id!==c.id&&!st.burned.includes(pc.id))st.burned.push(pc.id)}});
@@ -550,7 +553,7 @@ Promise.resolve(window.__DATA__).then(d=>{D=d;$('patch').textContent=d.patch+' (
     while(!D)await wait(200);
     for(;;){
       try{ctl=new AbortController();const r=await fetch('/wait?seq='+seq+'&t='+Date.now(),{cache:'no-store',signal:ctl.signal});const s=await r.json();fails=0;
-        bar.textContent='오버레이 연결됨'+(s.champ?' · '+(D&&D.champs.find(c=>c.s===s.champ)||{ko:s.champ}).ko:'')+(s.pickUnknown?' · 고른 카드를 못 알아봤어요. 먹은 증강을 직접 눌러 주세요':'')+(s.commandLine?' · 커맨드 라인 맵: 화면마다 첫 리롤만 등급이 올라요 (추천에 반영됨: 첫 리롤은 가장 낮은 카드에)':'');bar.style.background=s.pickUnknown?'#e65100':'#1b5e20';
+        bar.textContent='오버레이 연결됨'+(s.champ?' · '+(D&&D.champs.find(c=>c.s===s.champ)||{ko:s.champ}).ko:'')+(s.pickUnknown?' · 고른 카드를 못 알아봤어요. 먹은 증강을 직접 눌러 주세요':'')+(s.cards&&s.cards.some(c=>c.name==='(못 읽음)')?' · 리롤로 바뀐 카드를 못 읽었어요. 그 칸에 직접 넣어 주세요':'')+(s.commandLine?' · 커맨드 라인 맵: 화면마다 첫 리롤만 등급이 올라요 (추천에 반영됨: 첫 리롤은 가장 낮은 카드에)':'');bar.style.background=s.pickUnknown||(s.cards&&s.cards.some(c=>c.name==='(못 읽음)'))?'#e65100':'#1b5e20';
         if(s.seq!==seq){seq=s.seq;apply(s)}}
       catch(e){if(e&&e.name==='AbortError'){seq=-1;continue} // 다시 볼 때 새로 받기
         fails++;if(fails>2){bar.textContent='오버레이 연결 끊김 (exe 실행 중인지 확인)';bar.style.background='#b71c1c'}
